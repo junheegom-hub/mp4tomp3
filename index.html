@@ -1,0 +1,166 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP4 to MP3 변환기</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eef5ff;
+  text-align: center;
+  padding: 30px 15px;
+}
+.container {
+  background: white;
+  max-width: 450px;
+  margin: auto;
+  padding: 30px;
+  border-radius: 22px;
+  box-shadow: 0 5px 20px #0002;
+}
+h1 { color: #2765d8; }
+button {
+  background: #2765d8;
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 14px 22px;
+  font-size: 16px;
+  cursor: pointer;
+  margin: 10px;
+}
+button:disabled { opacity: .5; }
+#converter { display: none; }
+#status { color: #2765d8; }
+#download {
+  display: block;
+  margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h1>🎵 MP4 → MP3</h1>
+  <p>동영상에서 MP3를 추출하세요!</p>
+
+  <div id="captchaArea">
+    <h3>🤖 로봇이 아닌지 확인해 주세요</h3>
+
+    <div class="g-recaptcha"
+      data-sitekey="6LfG7j8uAAAAAJ5XQl2MdHa6Mko6LgZO1QRHtuv7"
+      data-callback="captchaSuccess"
+      data-expired-callback="captchaExpired">
+    </div>
+
+    <p id="captchaStatus">먼저 인증해 주세요.</p>
+  </div>
+
+  <div id="converter">
+    <hr>
+    <h3>동영상 변환기</h3>
+
+    <input type="file" id="file" accept="video/*">
+    <br><br>
+
+    <button id="convert">MP3 변환하기</button>
+
+    <p id="status">동영상 파일을 선택해 주세요.</p>
+    <a id="download"></a>
+  </div>
+</div>
+
+<script>
+const { FFmpeg } = FFmpegWASM;
+const { fetchFile } = FFmpegUtil;
+
+const ffmpeg = new FFmpeg();
+
+let loaded = false;
+let playing = false;
+
+function captchaSuccess(token) {
+  document.getElementById("captchaStatus").textContent =
+    "인증 완료! 🎉";
+
+  document.getElementById("captchaArea").style.display = "none";
+  document.getElementById("converter").style.display = "block";
+}
+
+function captchaExpired() {
+  document.getElementById("captchaArea").style.display = "block";
+  document.getElementById("converter").style.display = "none";
+
+  document.getElementById("captchaStatus").textContent =
+    "인증이 만료됐어요. 다시 인증해 주세요.";
+}
+
+document.getElementById("convert").onclick = async () => {
+  const file = document.getElementById("file").files[0];
+  const button = document.getElementById("convert");
+  const status = document.getElementById("status");
+
+  if (!file) {
+    status.textContent = "동영상을 선택해 주세요!";
+    return;
+  }
+
+  if (playing) return;
+
+  playing = true;
+  button.disabled = true;
+
+  try {
+    if (!loaded) {
+      status.textContent = "변환 엔진을 불러오는 중...";
+      await ffmpeg.load();
+      loaded = true;
+    }
+
+    status.textContent = "파일을 준비하는 중...";
+
+    await ffmpeg.writeFile("input.mp4", await fetchFile(file));
+
+    status.textContent = "MP3 변환 중...";
+
+    await ffmpeg.exec([
+      "-i", "input.mp4",
+      "-vn",
+      "-codec:a", "libmp3lame",
+      "-q:a", "2",
+      "output.mp3"
+    ]);
+
+    const data = await ffmpeg.readFile("output.mp3");
+
+    const url = URL.createObjectURL(
+      new Blob([data], { type: "audio/mpeg" })
+    );
+
+    const link = document.getElementById("download");
+
+    link.href = url;
+    link.download = file.name.replace(/\.[^.]+$/, "") + ".mp3";
+    link.textContent = "🎵 MP3 다운로드";
+
+    status.textContent = "변환 완료!";
+
+  } catch (error) {
+    status.textContent = "변환 실패: " + error.message;
+  }
+
+  playing = false;
+  button.disabled = false;
+};
+</script>
+
+</body>
+</html>
